@@ -1,0 +1,131 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}\usepackage{cvpr}\usepackage{times}\usepackage{graphicx}\usepackage{hyperref}\begin{document}\title{When a One-Pixel Shift Removes Ink\\A Controlled Study of Centroid Alignment on Handwritten Digits}\author{Anonymous}\maketitle
+\begin{abstract}A one-pixel translation can move a stroke outside the image. How much does this change the apparent robustness of a classifier? We pair each translated digit with a copy cropped to its original frame. Across five splits, bilinear centroid alignment preserves 90.00\% accuracy under all four intact translations. Cropping reduces the directional mean to 84.45\%, with a low of 74.67\% for downward shifts. An unaligned classifier gives identical scores under both protocols. We explain this discrepancy through the support of the class templates and show why a single average can obscure the effect of the image boundary.\end{abstract}
+
+\section{Introduction}
+A digit near the bottom edge of a scanner window may lose its last stroke when the paper moves. A benchmark that adds a black border before moving the digit preserves that stroke. Both operations produce a one-pixel shift, yet only the second admits a simple inverse.
+
+Prior work has examined sensitivity to small translations in convolutional networks [1]. We use a nearest-mean classifier to isolate a different question. Can the evaluation protocol change the measured benefit of an alignment step even when it leaves the baseline score unchanged?
+
+We compare two boundary rules on the same images and training splits. An integer alignment control separates the effect of coarse repositioning from that of fractional resampling. We also measure the intensity discarded at each edge to interpret the directional differences.
+
+\begin{figure}[t]
+\centering\includegraphics[width=\linewidth]{digit.pdf}
+\caption{The frame marks the original grid. Cropping removes the lowest stroke of this zero after a downward shift.}
+\end{figure}
+\section{Paired evaluation}
+We use all 1,797 images from the scikit-learn digits collection [2, 3]. Each image contains an 8 by 8 grid of intensities. For each seed from 0 through 4, NumPy default\_rng independently permutes the indices. The first 1,257 examples form the training set and the remaining 540 form the test set. We reuse each partition across every condition.
+
+We embed each image in the middle of a 16 by 16 zero canvas. Test images move one pixel up, down, left or right. The intact condition keeps the entire canvas. The cropped condition zeros everything outside the original central square. Training images remain unshifted. Both conditions include an unshifted control.
+
+\section{Alignment and classification}
+For an image with intensity I at position p, its centroid is the sum of p times I divided by total intensity. We subtract the canvas center (7.5, 7.5) from this centroid to obtain an offset d. At each output coordinate q we sample the input at q + d using bilinear interpolation. The rounded variant first rounds each component of d to the nearest integer, breaking ties toward even. The raw variant sets d to zero.
+
+We apply the same preprocessing to training and test images. Each class template is the pixelwise mean of its processed training images. Prediction selects the template with the smallest squared Euclidean distance. No augmented images enter the training set.
+
+An intact integer translation by t moves the centroid by t. The new sampler reads the translated image at q + d + t, recovering the original sample at q + d. Rounding can break this identity at half-integer ties. Cropping can change both samples and centroid.
+
+\section{Results}
+Table 1. Accuracy in percent. Parentheses give sample standard deviations across five splits. Each average weights the four shifted directions equally within a split.
+
+\begin{center}\scriptsize\begin{tabular}{lrrr}\hline
+Condition & Raw & Rounded & Bilinear\\
+Clean & 89.26 (1.29) & 85.11 (0.90) & 90.00 (1.52)\\
+Full Up & 52.78 (3.21) & 84.93 (0.88) & 90.00 (1.52)\\
+Full Down & 49.63 (2.83) & 84.93 (0.88) & 90.00 (1.52)\\
+Full Left & 33.44 (2.44) & 85.00 (0.99) & 90.00 (1.52)\\
+Full Right & 28.63 (1.45) & 85.00 (0.99) & 90.00 (1.52)\\
+Full Mean & 41.12 (0.41) & 84.96 (0.93) & 90.00 (1.52)\\
+Crop Up & 52.78 (3.21) & 74.37 (2.00) & 82.70 (1.21)\\
+Crop Down & 49.63 (2.83) & 65.96 (2.04) & 74.67 (1.80)\\
+Crop Left & 33.44 (2.44) & 85.00 (0.99) & 90.00 (1.52)\\
+Crop Right & 28.63 (1.45) & 84.89 (1.06) & 90.44 (1.46)\\
+Crop Mean & 41.12 (0.41) & 77.56 (0.83) & 84.45 (0.86)\\
+\hline\end{tabular}\end{center}
+The raw classifier loses 48.14 percentage points on average under intact shifts. Rounded alignment restores most of that loss but also lowers clean accuracy by 4.15 points. Bilinear alignment improves the shifted mean over rounding by 5.04 points with intact inputs and 6.89 points with cropped inputs.
+
+\section{Why the baseline misses clipping}
+All raw templates are zero outside the central square. For any test image, the squared distance contributed by pixels outside that square is therefore the same for every class. Removing those pixels changes all distances by an identical amount. The winning class cannot change.
+
+Alignment moves some of those pixels back into the template region. Their removal now matters. The resulting accuracy gap measures the joint effect of lost strokes and the displacement of the estimated centroid.
+
+\section{Directional asymmetry}
+For each digit we divide the intensity of the departing edge by total intensity, then average over all 1,797 digits. Table 2 pairs this descriptive statistic with the drop in bilinear accuracy from intact to cropped images in percentage points.
+
+\begin{center}\scriptsize\begin{tabular}{lrr}\hline
+Shift & Ink lost (\%) & Drop (pp)\\
+Up & 11.723 & 7.30\\
+Down & 12.500 & 15.33\\
+Left & 0.008 & 0.00\\
+Right & 0.284 & -0.44\\
+\hline\end{tabular}\end{center}
+Vertical shifts remove much more ink than horizontal shifts. Yet the bottom row carries only 0.78 percentage points more intensity than the top row, while the downward accuracy penalty is more than twice the upward penalty. Total intensity alone gives little guidance about which strokes distinguish classes. The small gain for rightward cropping also cautions against assuming that every loss of intensity lowers aggregate accuracy.
+
+\section{Do the predictions change?}
+Equal accuracy can conceal different errors. We therefore compare each prediction with its clean counterpart on the same split. Table 3 counts label changes among 2,700 test appearances per direction, including repeated images across splits.
+
+\begin{center}\small
+\begin{tabular}{lrrrr}\hline
+Method and frame & Up & Down & Left & Right \\ \hline
+Raw, either & 1213 & 1318 & 1867 & 1894 \\
+Rounded, intact & 5 & 5 & 3 & 3 \\
+Rounded, cropped & 617 & 864 & 3 & 22 \\
+Bilinear, intact & 0 & 0 & 0 & 0 \\
+Bilinear, cropped & 349 & 598 & 0 & 14 \\ \hline
+\end{tabular}
+\end{center}
+Bilinear alignment preserves every intact prediction, including mistakes. Cropping the right edge changes only 14 predictions and yields 12 additional correct decisions overall. We also verify that each raw prediction agrees across boundary rules, as Section 5 predicts.
+
+\section{Scope and conclusion}
+The splits overlap and may share writers. Their spread describes sensitivity to partitioning. It cannot establish generalization to new writers. Interpolation also smooths the images, so the advantage over rounding cannot be attributed solely to more precise positioning.
+
+For this dataset, reporting both boundary rules reveals a vulnerability hidden by the raw baseline. A practical translation test should specify when padding occurs and retain separate scores for each direction.
+
+\section*{References}
+[1] R. Zhang. Making convolutional networks shift-invariant again. ICML, 2019.
+
+[2] E. Alpaydin and C. Kaynak. Optical Recognition of Handwritten Digits. UCI Machine Learning Repository, 1998. DOI 10.24432/C50P49.
+
+[3] F. Pedregosa et al. Scikit-learn: Machine learning in Python. JMLR 12, 2825-2830, 2011.
+
+\clearpage\onecolumn\appendix
+\section{Complete experimental record}
+Each entry counts correct predictions out of 540. Columns S0 through S4 identify the random seed. Both clean controls are shown for each preprocessing method.
+
+\begin{center}\scriptsize\begin{tabular}{lrrrrrrr}\hline
+Preprocessing & Boundary & Shift & S0 & S1 & S2 & S3 & S4\\
+Raw & Intact & Clean & 485 & 491 & 480 & 472 & 482\\
+Raw & Intact & Up & 265 & 309 & 284 & 273 & 294\\
+Raw & Intact & Down & 272 & 252 & 254 & 289 & 273\\
+Raw & Intact & Left & 182 & 189 & 197 & 170 & 165\\
+Raw & Intact & Right & 156 & 145 & 149 & 165 & 158\\
+Raw & Cropped & Clean & 485 & 491 & 480 & 472 & 482\\
+Raw & Cropped & Up & 265 & 309 & 284 & 273 & 294\\
+Raw & Cropped & Down & 272 & 252 & 254 & 289 & 273\\
+Raw & Cropped & Left & 182 & 189 & 197 & 170 & 165\\
+Raw & Cropped & Right & 156 & 145 & 149 & 165 & 158\\
+Rounded & Intact & Clean & 457 & 461 & 467 & 459 & 454\\
+Rounded & Intact & Up & 455 & 461 & 465 & 459 & 453\\
+Rounded & Intact & Down & 455 & 461 & 465 & 459 & 453\\
+Rounded & Intact & Left & 456 & 461 & 467 & 458 & 453\\
+Rounded & Intact & Right & 456 & 461 & 467 & 458 & 453\\
+Rounded & Cropped & Clean & 457 & 461 & 467 & 459 & 454\\
+Rounded & Cropped & Up & 393 & 420 & 402 & 396 & 397\\
+Rounded & Cropped & Down & 364 & 360 & 339 & 366 & 352\\
+Rounded & Cropped & Left & 456 & 461 & 467 & 458 & 453\\
+Rounded & Cropped & Right & 454 & 462 & 466 & 458 & 452\\
+Bilinear & Intact & Clean & 485 & 490 & 497 & 475 & 483\\
+Bilinear & Intact & Up & 485 & 490 & 497 & 475 & 483\\
+Bilinear & Intact & Down & 485 & 490 & 497 & 475 & 483\\
+Bilinear & Intact & Left & 485 & 490 & 497 & 475 & 483\\
+Bilinear & Intact & Right & 485 & 490 & 497 & 475 & 483\\
+Bilinear & Cropped & Clean & 485 & 490 & 497 & 475 & 483\\
+Bilinear & Cropped & Up & 439 & 456 & 448 & 442 & 448\\
+Bilinear & Cropped & Down & 413 & 410 & 388 & 404 & 401\\
+Bilinear & Cropped & Left & 485 & 490 & 497 & 475 & 483\\
+Bilinear & Cropped & Right & 488 & 493 & 498 & 477 & 486\\
+\hline\end{tabular}\end{center}
+\section{Reproduction}
+Code and results are available at \url{https://github.com/1Uwuuuuu/digit-shift-boundaries}. 
+Run run.py to regenerate scores.csv and the four edge statistics. Run report.py to compute the means and split deviations. The experiment uses NumPy 2.0.2 and the digits data file distributed with scikit-learn 1.6.1.
+
+\end{document}
